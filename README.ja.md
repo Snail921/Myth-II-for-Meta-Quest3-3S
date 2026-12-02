@@ -1,21 +1,23 @@
 # Myth II for Meta Quest 3 / 3S
 
+対戦中は索敵範囲の境界で敵がフェードイン・アウトし、手首のミニマップには味方の視界に応じた印が表示されます。中立の野生動物は表示対象から除外します。
+
 [English](README.md) | **日本語**
 
 ## 疑似PBR版を導入する
 
 **描画負荷および最適化不足により、現状のFPSは50～60前後を目安としてください。特にユニファイド影ON時の目安で、シーンや設定により変動します。**
 
-| 主な違い | main（0.5.0-beta） | pbr-like（Preview 4） |
+| 主な違い | main（0.5.0-beta） | pbr-like（Preview 5） |
 |---|---|---|
 | 材質 | ノーマルマップ | 画像ごとに指定する疑似PBR。Smoothnessで光沢、Metallicで空の映り込み、Thicknessで透過光を調整 |
 | 対象 | 通常描画と強化影・ライティング | ユニット・シーンオブジェクト・メッシュごとに疑似PBRを選択。初期値はすべてOff |
-| ファイル互換性 | MVRNORM1/2を読み込み | 旧形式も読み込み。通常出力はMVRMAT05、noShadow出力はMVRMAT06。noShadowにはPreview 4が必要で、main版APKでは利用不可 |
+| ファイル互換性 | MVRNORM1/2を読み込み | 旧形式も読み込み。通常出力はMVRMAT05、noShadow出力はMVRMAT06。noShadowにはPreview 5が必要で、main版APKでは利用不可 |
 
 | ダウンロード | 使い方 |
 |---|---|
-| [Quest用APK](https://github.com/Snail921/Myth-II-for-Meta-Quest3-3S/releases/download/v0.5.0-pbr-like.4/MythIIVR-PBR-like.4.apk) | Quest 3 / 3Sにインストール |
-| [Plugin Manager・Sprite Material Editor・ソース・日英ガイド（PC用ZIP）](https://github.com/Snail921/Myth-II-for-Meta-Quest3-3S/releases/download/v0.5.0-pbr-like.4/MythIIVR-PBR-Source-PluginManager.4.zip) | 展開して Plugin Manager.cmd で転送、Sprite Material Editor.cmd で編集 |
+| [Quest用APK](https://github.com/Snail921/Myth-II-for-Meta-Quest3-3S/releases/download/v0.5.0-pbr-like.5/MythIIVR-PBR-like.5.apk) | Quest 3 / 3Sにインストール |
+| [Plugin Manager・Sprite Material Editor・ソース・日英ガイド（PC用ZIP）](https://github.com/Snail921/Myth-II-for-Meta-Quest3-3S/releases/download/v0.5.0-pbr-like.5/MythIIVR-PBR-Source-PluginManager.5.zip) | 展開して Plugin Manager.cmd で転送、Sprite Material Editor.cmd で編集 |
 | [通常版206ノーママップパック (206コレクション)](https://github.com/Snail921/Myth-II-for-Meta-Quest3-3S/releases/download/v0.3.2-beta/MythIIVR-NormalMaps-0.3.2-beta.zip)| 展開し、.mvrnm が直接入ったフォルダをPluginManagerのノーマルマップフォルダで指定、"ノーマルマップをQuestへ転送"で転送してください。|
 | [PBR対応ノーマルマップパック（89コレクション）](https://github.com/Snail921/Myth-II-for-Meta-Quest3-3S/releases/download/v0.5.0-pbr-like.2/MythIIVR-PBR-Materials.2.zip) | 展開し、.mvrnm が直接入ったフォルダをPlugin Managerで選択して転送。先に通常版を転送しておいてください。 |
 | [noShadow材質パック（10コレクション／97画像）](https://github.com/Snail921/Myth-II-for-Meta-Quest3-3S/releases/download/v0.5.0-pbr-like.4/MythIIVR-noShadow-Materials.1.zip) | ユニファイド影用の独立した追加パック。通常／PBRパックは残します。[導入と制約](docs/NOSHADOW.ja.md) |
@@ -28,7 +30,7 @@ Myth II: SoulblighterをQuest 3 / 3Sで遊ぶための非公式VRフロントエ
 
 **APK・初回ランタイム・Plugin Managerは下のリンクからダウンロードして下さい。** セットアップには原作のISOと1.8.5アップデーターが必要です。
 
-[ダウンロード](https://github.com/Snail921/Myth-II-for-Meta-Quest3-3S/releases/tag/v0.5.0-pbr-like.4) · [導入手順](docs/INSTALL.ja.md) · [操作方法](docs/CONTROLS.ja.md)
+[ダウンロード](https://github.com/Snail921/Myth-II-for-Meta-Quest3-3S/releases/tag/v0.5.0-pbr-like.5) · [導入手順](docs/INSTALL.ja.md) · [操作方法](docs/CONTROLS.ja.md)
 
 <p>
   <a href="https://raw.githubusercontent.com/Snail921/Myth-II-for-Meta-Quest3-3S/main/docs/images/screenshot-01.png"><img src="docs/images/screenshot-01.png" height="120" alt=""></a>
@@ -94,4 +96,4 @@ Myth II 1.8.5パッチ、高精細マップテクスチャ・ハイレゾスプ�
 
 [VRフロントエンドの動作原理・構成図・最適化の記録](docs/TECHNICAL.ja.md) — 描画と原作の役割分担、最適化手法、検証結果、実プレイでの成果、計測上の注意点をまとめています。
 
-Preview 4では反射カリング・LODと診断用視点記録を更新しました。材質パックは変更のないPreview 2版を継続使用し、既存ランタイム・スカイボックスも再利用します。ゲームデータの再変換は不要です。[描画設定](docs/GRAPHICS.ja.md)と[診断操作](docs/CONTROLS.ja.md)を参照してください。
+Preview 5では反射カリング・LODと診断用視点記録を更新しました。材質パックは変更のないPreview 2版を継続使用し、既存ランタイム・スカイボックスも再利用します。ゲームデータの再変換は不要です。[描画設定](docs/GRAPHICS.ja.md)と[診断操作](docs/CONTROLS.ja.md)を参照してください。

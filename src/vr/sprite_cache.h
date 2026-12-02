@@ -220,7 +220,7 @@ static void prepareReflectionStream(){
   }
  }
  reflectionSelectCPU+=seconds()-began;cache.inputs.clear();
- for(size_t i=0;i<cache.sprites.size();i++)if(state.included[i]){auto&p=cache.sprites[i];if(!p.colored)p.colored=coloredTexture(objects[p.object],p.texture);state.toInput[i]=cache.inputs.size();cache.inputs.push_back({p.colored,spriteLightingOwner(objects[p.object],p.object),p.vertices.data(),6,&p.lightBounds});}
+ for(size_t i=0;i<cache.sprites.size();i++)if(state.included[i]){auto&p=cache.sprites[i];if(!p.colored)p.colored=coloredTexture(objects[p.object],p.texture);state.toInput[i]=cache.inputs.size();cache.inputs.push_back({p.colored,spriteLightingOwner(objects[p.object],p.object),p.vertices.data(),6,&p.lightBounds,objects[p.object].sightOpacity});}
  reflectionUnionUploaded+=cache.inputs.size();began=seconds();cache.stream.uploadReferences(cache.inputs,true);reflectionVertexUploadCPU+=seconds()-began;cache.uploaded=true;
 }
 static bool prepareReflectionSpritePass(const XrVector3f&center){
@@ -241,7 +241,7 @@ static void drawReflectionSprites(const XrVector3f&center){
  for(auto id:state.selected)if(state.toInput[id]==size_t(-1)){
   auto&p=cache.sprites[id];if(!p.colored)p.colored=coloredTexture(objects[p.object],p.texture);
   state.toInput[id]=cache.inputs.size();state.included[id]=1;
-  cache.inputs.push_back({p.colored,spriteLightingOwner(objects[p.object],p.object),p.vertices.data(),6,&p.lightBounds});++added;
+  cache.inputs.push_back({p.colored,spriteLightingOwner(objects[p.object],p.object),p.vertices.data(),6,&p.lightBounds,objects[p.object].sightOpacity});++added;
  }
  if(added){
   ++reflectionUnionRepairs;reflectionUnionAdded+=added;reflectionUnionUploaded+=added;
@@ -275,7 +275,7 @@ static void drawPreparedSprites(const XrVector3f&center,bool reflected,const Mat
  bool sampled=reflected&&spriteProfile.sample();if(sampled)spriteProfile.passes++;
  for(auto index:cache.visible){auto&p=cache.sprites[index];SpriteScope profile(sampled);profile.next(1);
   profile.next(2);if(!p.colored)p.colored=coloredTexture(objects[p.object],p.texture);
-  profile.next(3);cache.inputs.push_back({p.colored,spriteLightingOwner(objects[p.object],p.object),p.vertices.data(),6,&p.lightBounds});
+  profile.next(3);cache.inputs.push_back({p.colored,spriteLightingOwner(objects[p.object],p.object),p.vertices.data(),6,&p.lightBounds,objects[p.object].sightOpacity});
  }
  if(diagnosticEnabled){spriteBatchCPU[reflected]+=seconds()-batchStart;spriteBatchPasses[reflected]++;}double began=sampled?seconds():0;phase.next(10);cache.stream.uploadReferences(cache.inputs);phase.next(11);cache.stream.draw(reflected);cache.uploaded=true;
  if(sampled)spriteProfile.ms[3]+=(seconds()-began)*1000;

@@ -24,6 +24,39 @@ static uint32_t word(uint32_t a){uint32_t v;read_exact(a,&v,4);return v;}
 /* Original neutral sprite palette: collection+c4[object+2c], table+94.
  * Never change guest memory. Invalid optional palette data falls back to assets. */
 static int optional_read(uint32_t a,void *p,size_t n){return a>=0x10000&&n<=4096&&pread(fd,p,n,(off_t)a)==(ssize_t)n;}
+/* Snapshot-local permissions: bit 0 world/FX, bit 1 map marker. */
+static int collect_sight(const unsigned char *objects, unsigned count, unsigned char *sight) {
+#if MYTH_ENGINE_BUILD == 471
+ const uint32_t front_addr=0x6beea8, dims_addr=0x6beeb2;
+#else
+ const uint32_t front_addr=0x67ec58, dims_addr=0x67ec62;
+#endif
+ memset(sight,3,count);
+ if (!(word(MVR_GAME_STATE+20)&4)) return 1;
+ uint32_t dims=word(dims_addr), width=dims>>16, height=dims&65535;
+ uint32_t front=word(front_addr);
+ unsigned char row[4096];
+ int last_y=-1;
+ for(unsigned i=0;i<count;i++){
+  const unsigned char *o=objects+i*80;
+  if(!u16(o))continue;
+  int x=(int32_t)u32(o+8)>>9, y=(int32_t)u32(o+12)>>9;
+  unsigned cell=0;
+  if(front>=65536 && width && !(width%16) && width<=sizeof(row)*4 &&
+     x>=0 && (unsigned)x<width && y>=0 && (unsigned)y<height){
+   uint64_t address=(uint64_t)front+(uint64_t)y*(width/4);
+   if(y!=last_y){
+    if(address+width/4>UINT32_MAX || !optional_read((uint32_t)address,row,width/4)) return 0;
+    last_y=y;
+   }
+   cell=(row[x/4]>>((x%4)*2))&3;
+  }
+  uint32_t flags=u32(o+4);
+  int world=!(flags&0x04000000) || (cell&1) || ((cell&2)&&!(flags&0x10000000));
+  sight[i]=(world?1:0)|((cell&1)?2:0);
+ }
+ return word(front_addr)==front && word(dims_addr)==dims;
+}
 #include "coop_roster.h"
 #include "collection_access.h"
 #include "surface_capture.h"
@@ -94,6 +127,37 @@ static void collect_selection_eligibility(const unsigned char*actors,unsigned co
   if(!cached[definition]){cached[definition]=1;valid[definition]=optional_read(base+definition*1024,&flags[definition],4)&&optional_read(base+definition*1024+0x1b6,&kinds[definition],2);}
   if(valid[definition])out[i]=(unsigned char)!!original_selection_eligible(a[9],flags[definition],kinds[definition],active,game_kind);
  }
+}
+/* Competitive games only. An actor may have a nonnegative team number
+ * even when no player in the match represents that team. */
+static void exclude_neutral_map_markers(const unsigned char *actors,unsigned ac,
+                                       unsigned oc,unsigned char *sight){
+#if MYTH_ENGINE_BUILD == 471
+ if((int16_t)word(0x6bee46)!=1 || (int16_t)word(0x6bee48)==13)return;
+ unsigned char header[12],players[32*104];
+ if(!optional_read(0x533294,header,sizeof(header)))return;
+ unsigned count=u16(header+2);
+ if(!count || count>32 || !optional_read(u32(header+8),players,count*104))return;
+ uint32_t teams=0;
+ for(unsigned i=0;i<count;i++){
+  unsigned team=players[i*104+10];
+  if(team<32)teams|=1u<<team;
+ }
+ uint32_t definitions=word(MVR_MONSTER_DEFINITIONS);
+ signed char classes[1024]={0};
+ for(unsigned i=0;i<ac;i++){
+  const unsigned char *actor=actors+i*216;
+  unsigned slot=u16(actor+12),team=actor[22],def=u16(actor+2);
+  if(!u16(actor)||slot>=oc)continue;
+  if(def<1024 && !classes[def]){
+   int16_t kind;
+   if(definitions>=65536 && optional_read(definitions+def*1024+0x1b6,&kind,2))
+    classes[def]=kind==5?-1:1;
+  }
+  if(team>=32 || !(teams&(1u<<team)) || (def<1024 && classes[def]<0))
+   sight[slot]|=4;
+ }
+#endif
 }
 static unsigned collect_palettes(const unsigned char*actors,unsigned ac,const unsigned char*objects,unsigned oc,unsigned char*out){
  unsigned count=0;for(unsigned i=0;i<ac;i++){const unsigned char*a=actors+i*216;int16_t slot;memcpy(&slot,a+12,2);if(!u16(a)||slot<0||(unsigned)slot>=oc)continue;const unsigned char*o=objects+slot*80;if(u16(o)&&o[44])append_palette(o[42],o[44],out,&count);}return count;
@@ -182,6 +246,9 @@ int main(int argc,char **argv){
    uint32_t ac=u16(ap+46),oc=u16(op+46);
    if(memcmp(ap,"monster",7)||memcmp(op,"object",6)||u16(ap+24)!=216||u16(op+24)!=80||ac>400||oc>8192)return 3;
    read_exact(u32(ap+52),actors,ac*216);read_exact(u32(op+52),objects,oc*80);
+   unsigned char sight[8192];
+   if(!collect_sight(objects,oc,sight))continue;
+   exclude_neutral_map_markers(actors,ac,oc,sight);
    read_exact(MVR_SELECTION,selection,256);
    uint32_t meta[5]={word(MVR_PLAYER),word(MVR_TEAM),word(0x553f20)>>16,u16(selection+2),u16(selection)};
    if(meta[4]>126)continue;
@@ -197,7 +264,16 @@ int main(int argc,char **argv){
    unsigned light_bytes=collect_lights(objects,oc,light_data);
    unsigned particle_count=collect_particles(particle_data);
    particle_count=collect_shockwaves(particle_data,particle_count);
+   unsigned first_object_fx=particle_count;
    particle_count=collect_object_fx(objects,oc,particle_data,particle_count);
+   unsigned kept=first_object_fx;
+   for(unsigned j=first_object_fx;j<particle_count;j++){
+    unsigned char *fx=particle_data+j*64;unsigned slot=u32(fx)>>16;
+    if(slot>=oc || !(sight[slot]&1))continue;
+    if(kept!=j)memcpy(particle_data+kept*64,fx,64);
+    kept++;
+   }
+   particle_count=kept;
    particle_count=collect_lightning(particle_data,particle_count);
    for(unsigned i=0;i<particle_count;i++)append_palette(u32(particle_data+i*64+52),u32(particle_data+i*64+56),palettes,&palette_count);
    particle_count=collect_weather(particle_data,particle_count);
@@ -212,7 +288,7 @@ int main(int argc,char **argv){
    unsigned char formation[4808];uint32_t formation_bytes=0;
    FILE*fp=fopen("files/rootfs/home/xuser-1/.wine/drive_c/mythvr/formation.bin","rb");
    if(fp){if(fread(formation,1,sizeof(formation),fp)==sizeof(formation)&&u32(formation)==0x32565046&&u32(formation+4)==u32(formation+4804)&&u32(formation+8)<=126&&u32(formation+12)<=4)formation_bytes=sizeof(formation);fclose(fp);}
-   uint32_t h[14]={25,tick,endtick,rng,ac,oc,216,80,(uint32_t)elapsed,(uint32_t)(elapsed>>32),u16(ap+48),u16(op+48),ack[1],ack[2]};
+   uint32_t h[14]={26,tick,endtick,rng,ac,oc,216,80,(uint32_t)elapsed,(uint32_t)(elapsed>>32),u16(ap+48),u16(op+48),ack[1],ack[2]};
    char final[512];snprintf(final,sizeof(final),"%s-%04d.bin",argv[2],f);snprintf(path,sizeof(path),"%s-%04d.tmp",argv[2],f);
    int streaming=!strcmp(argv[2],"-")||!strcmp(argv[2],"@mythvr");
    FILE *out=streaming?stdout:fopen(path,"wb");if(!out){perror("output");return 2;}
@@ -247,6 +323,7 @@ int main(int argc,char **argv){
    ok=ok&&fwrite(map_pen,1,MAP_PEN_BYTES,out)==MAP_PEN_BYTES;
    unsigned char chat[CHAT_BYTES];collect_chat(chat);
    ok=ok&&fwrite(chat,1,CHAT_BYTES,out)==CHAT_BYTES;
+   ok=ok&&fwrite(sight,1,oc,out)==oc;
    if(!ok || (streaming ? fflush(out) : (fclose(out)||rename(path,final)))){perror("write");return 2;}
    surface_commit(&surface,surface_pending);
    if(surface_count)fprintf(stderr,"SURFACE tick=%u tiles=%u epoch=%llu reset=%d\n",tick,surface_count,(unsigned long long)surface_epoch,surface_pending->reset);

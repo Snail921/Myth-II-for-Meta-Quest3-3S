@@ -8,7 +8,7 @@ static uint64_t streamIndexUploads=0,streamIndexBytes=0,streamIndexReuses=0;
 // One orphaned upload per eye pass, instead of one allocation/upload per texture.
 // Three persistent buffer names rotate; orphaning avoids overwriting queued GPU reads.
 struct SpriteStream {
- struct Range{GLuint texture;GLint first;GLsizei count;sprite_material::Binding material{};bool high=false,atlas=false,receiver=false,pbrAllowed=false,indexedPbr=false;};
+ struct Range{GLuint texture;GLint first;GLsizei count;sprite_material::Binding material{};bool high=false,atlas=false,receiver=false,pbrAllowed=false,indexedPbr=false;float opacity=1;};
  uint64_t materialRevision=0;
  SpriteLightBoundsStream lightBounds;
  sprite_atlas::AttributeStream atlasAttributes;
@@ -17,12 +17,12 @@ struct SpriteStream {
  static GLuint textureKey(std::pair<GLuint,unsigned> k){return k.first;}static unsigned ownerKey(std::pair<GLuint,unsigned> k){return k.second;}
  GLuint buffers[3]{};unsigned cursor=0;size_t capacity[3]{};
  std::vector<Vertex> packed;std::vector<Range> ranges;
- struct Input{GLuint texture;unsigned owner;const Vertex* vertices;size_t count;const std::array<float,4>* bounds=nullptr;};
+ struct Input{GLuint texture;unsigned owner;const Vertex* vertices;size_t count;const std::array<float,4>* bounds=nullptr;float opacity=1;};
  struct Batch{sprite_atlas::Resolved resolved;Input input;size_t order;};
  bool indexed=false;GLuint indexBuffers[3]{};unsigned indexCursor=0;
  std::vector<Range> sourceRanges;std::vector<size_t> selectedInputs,lastSelection;
  std::vector<uint32_t> indices;
- static bool compatible(const Range&a,const Range&b){return a.texture==b.texture&&a.atlas==b.atlas&&a.high==b.high&&a.material.texture==b.material.texture&&a.receiver==b.receiver&&a.pbrAllowed==b.pbrAllowed&&a.material.packed==b.material.packed&&a.material.effects==b.material.effects&&a.material.sx==b.material.sx&&a.material.sy==b.material.sy&&a.material.ox==b.material.ox&&a.material.oy==b.material.oy;}
+ static bool compatible(const Range&a,const Range&b){return a.opacity==b.opacity&&a.texture==b.texture&&a.atlas==b.atlas&&a.high==b.high&&a.material.texture==b.material.texture&&a.receiver==b.receiver&&a.pbrAllowed==b.pbrAllowed&&a.material.packed==b.material.packed&&a.material.effects==b.material.effects&&a.material.sx==b.material.sx&&a.material.sy==b.material.sy&&a.material.ox==b.material.ox&&a.material.oy==b.material.oy;}
  std::vector<Batch> ordered;std::vector<Input> legacyInputs;
  template<class K> void upload(const std::map<K,std::vector<Vertex>>&batches){
   legacyInputs.clear();for(auto&b:batches)if(!b.second.empty())legacyInputs.push_back({textureKey(b.first),ownerKey(b.first),b.second.data(),b.second.size()});uploadReferences(legacyInputs);
@@ -37,6 +37,7 @@ struct SpriteStream {
   size_t reserve=(total+1023)&~size_t(1023);packed.reserve(reserve);if(enhancedSpritePath){owners.reserve(reserve);lightBounds.bounds.reserve(reserve);}if(sprite_atlas::enabled)atlasAttributes.data.reserve(reserve);
   GLuint previousSource=0;
   for(auto&b:ordered){auto&r=b.resolved;auto&v=b.input;if(v.texture!=previousSource){++sprite_atlas::inputDraws;previousSource=v.texture;}Range next{r.texture,(GLint)packed.size(),(GLsizei)v.count,r.material,r.high,r.atlas,v.owner>0,spritePbrCategoryEnabled(v.owner)};
+   next.opacity=v.opacity;
    if(selectable)sourceRanges[b.order]=next;
    if(!ranges.empty()&&compatible(ranges.back(),next))ranges.back().count+=next.count;else ranges.push_back(next);
    packed.insert(packed.end(),v.vertices,v.vertices+v.count);atlasAttributes.append(r,v.count);
@@ -83,10 +84,24 @@ bool apiSample=spriteApi.sample(reflectedPass);SpriteDetailScope detail(spriteDe
     cutoff=glGetUniformLocation(program,"alphaCutoff");soft=glGetUniformLocation(program,"softOnly");cutout=glGetUniformLocation(program,"spriteCutout");atlasLocation=sprite_atlas::enabled?glGetUniformLocation(program,"spriteAtlas"):-1;
     previousAtlas=previousCutout=-1;previousCutoff=-1;materialState={};lightBounds.bind(cursor);
    }
+   if(r.opacity<1.f){
+    glEnable(GL_BLEND);
+    glBlendColor(0,0,0,r.opacity);
+    glBlendFunc(GL_CONSTANT_ALPHA,GL_ONE_MINUS_CONSTANT_ALPHA);
+    glDepthMask(GL_FALSE);
+   }else if(softPass){
+    glEnable(GL_BLEND);
+    glBlendFunc(reflectedPass?GL_ONE:GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+    glDepthMask(GL_FALSE);
+   }else{
+    glDisable(GL_BLEND);
+    glDepthMask(GL_TRUE);
+   }
    glUniform1i(soft,softPass);if(softPass){glUniform1i(cutout,0);glUniform1f(cutoff,.003f);}
   };
   for(auto&r:ranges){activate(r,false);detail.next(1);if(sprite_atlas::enabled&&previousAtlas!=int(r.atlas)){glUniform1i(atlasLocation,r.atlas);previousAtlas=r.atlas;}bool high=r.high;hasHD|=high;int desiredCutout=high&&spriteCutoutOnePass;float desiredCutoff=high&&!spriteCutoutOnePass?.995f:.5f;if(previousCutout!=desiredCutout){spriteApi.measure(apiSample,reflectedPass,"MythVR/glUniform-cutout",r.texture,1,[&]{glUniform1i(cutout,desiredCutout);});previousCutout=desiredCutout;}if(previousCutoff!=desiredCutoff){spriteApi.measure(apiSample,reflectedPass,"MythVR/glUniform-cutoff",r.texture,1,[&]{glUniform1f(cutoff,desiredCutoff);});previousCutoff=desiredCutoff;}detail.next(2);spriteApi.measure(apiSample,reflectedPass,"MythVR/normal-material",r.texture,r.count,[&]{materialState.bindResolved(program,r.material);});detail.next(3);spriteApi.measure(apiSample,reflectedPass,"MythVR/glBindTexture",r.texture,r.count,[&]{glBindTexture(GL_TEXTURE_2D,r.texture);});detail.next(4);if(diagnosticEnabled){streamDrawCalls++;streamVertices+=r.count;}spriteApi.measure(apiSample,reflectedPass,indexed?"MythVR/glDrawElements":"MythVR/glDrawArrays",r.texture,r.count,[&]{if(indexed)glDrawElements(GL_TRIANGLES,r.count,GL_UNSIGNED_INT,(void*)(size_t(r.first)*sizeof(uint32_t)));else glDrawArrays(GL_TRIANGLES,r.first,r.count);sprite_material::recordDraw(program==billboardPbrProgram&&billboardPbrProgram!=billboardProgram,reflectedPass,r.count);});}
   detail.next(5);if(hasHD&&!spriteCutoutOnePass){float reflected=0;glGetUniformfv(program,glGetUniformLocation(program,"reflectionClip"),&reflected);glEnable(GL_BLEND);glBlendFunc(reflected>.5f?GL_ONE:GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);glDepthMask(GL_FALSE);glUniform1i(soft,1);glUniform1f(cutoff,.003f);for(auto&r:ranges)if(r.high){activate(r,true);if(sprite_atlas::enabled&&previousAtlas!=int(r.atlas)){glUniform1i(atlasLocation,r.atlas);previousAtlas=r.atlas;}detail.next(2);spriteApi.measure(apiSample,reflectedPass,"MythVR/normal-material",r.texture,r.count,[&]{materialState.bindResolved(program,r.material);});detail.next(3);spriteApi.measure(apiSample,reflectedPass,"MythVR/glBindTexture",r.texture,r.count,[&]{glBindTexture(GL_TEXTURE_2D,r.texture);});detail.next(6);if(diagnosticEnabled){streamDrawCalls++;streamVertices+=r.count;}spriteApi.measure(apiSample,reflectedPass,indexed?"MythVR/glDrawElements":"MythVR/glDrawArrays",r.texture,r.count,[&]{if(indexed)glDrawElements(GL_TRIANGLES,r.count,GL_UNSIGNED_INT,(void*)(size_t(r.first)*sizeof(uint32_t)));else glDrawArrays(GL_TRIANGLES,r.first,r.count);sprite_material::recordDraw(program==billboardPbrProgram&&billboardPbrProgram!=billboardProgram,reflectedPass,r.count);});}glUniform1i(soft,0);glDepthMask(GL_TRUE);glDisable(GL_BLEND);}
+  glDepthMask(GL_TRUE);glDisable(GL_BLEND);
   if(indexed)glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,0);
   detail.next(7);sprite_atlas::AttributeStream::end();glUniform1i(cutout,0);SpriteLightBoundsStream::end();sprite_material::unbind(program);glUniform1f(cutoff,.5f);glDisableVertexAttribArray(4);glVertexAttrib1f(4,0);
  }
