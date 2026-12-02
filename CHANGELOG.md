@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.1-beta
+
+Multiplayer fog of war follows team scouting. Enemy units fade at the sight boundary, and neutral wildlife is omitted from the wrist map.
+
 **English** | [日本語](CHANGELOG.ja.md)
 
 ## 0.5.0-beta — 2026-11-20

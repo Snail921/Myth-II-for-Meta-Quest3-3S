@@ -7,7 +7,7 @@ static uint64_t streamUploadBytes=0,streamUploadCalls=0,streamDrawCalls=0,stream
 // One orphaned upload per eye pass, instead of one allocation/upload per texture.
 // Three persistent buffer names rotate; orphaning avoids overwriting queued GPU reads.
 struct SpriteStream {
- struct Range{GLuint texture;GLint first;GLsizei count;sprite_material::Binding material{};bool high=false,atlas=false;};
+ struct Range{GLuint texture;GLint first;GLsizei count;sprite_material::Binding material{};bool high=false,atlas=false;float opacity=1;};
  uint64_t materialRevision=0;
  SpriteLightBoundsStream lightBounds;
  sprite_atlas::AttributeStream atlasAttributes;
@@ -16,7 +16,7 @@ struct SpriteStream {
  static GLuint textureKey(std::pair<GLuint,unsigned> k){return k.first;}static unsigned ownerKey(std::pair<GLuint,unsigned> k){return k.second;}
  GLuint buffers[3]{};unsigned cursor=0;size_t capacity[3]{};
  std::vector<Vertex> packed;std::vector<Range> ranges;
- struct Input{GLuint texture;unsigned owner;const Vertex* vertices;size_t count;const std::array<float,4>* bounds=nullptr;};
+ struct Input{GLuint texture;unsigned owner;const Vertex* vertices;size_t count;const std::array<float,4>* bounds=nullptr;float opacity=1;};
  struct Batch{sprite_atlas::Resolved resolved;Input input;size_t order;};
  std::vector<Batch> ordered;std::vector<Input> legacyInputs;
  template<class K> void upload(const std::map<K,std::vector<Vertex>>&batches){
@@ -30,8 +30,8 @@ struct SpriteStream {
   std::sort(ordered.begin(),ordered.end(),[](const Batch&a,const Batch&b){auto ak=sprite_atlas::key(a.resolved),bk=sprite_atlas::key(b.resolved);if(ak!=bk)return ak<bk;return std::tie(a.input.texture,a.input.owner,a.order)<std::tie(b.input.texture,b.input.owner,b.order);});
   size_t reserve=(total+1023)&~size_t(1023);packed.reserve(reserve);if(enhancedSpritePath){owners.reserve(reserve);lightBounds.bounds.reserve(reserve);}if(sprite_atlas::enabled)atlasAttributes.data.reserve(reserve);
   GLuint previousSource=0;
-  for(auto&b:ordered){auto&r=b.resolved;auto&v=b.input;if(v.texture!=previousSource){++sprite_atlas::inputDraws;previousSource=v.texture;}bool merge=false;if(!ranges.empty()){auto&last=ranges.back();merge=last.texture==r.texture&&last.atlas==r.atlas&&last.high==r.high&&last.material.texture==r.material.texture&&last.material.sx==r.material.sx&&last.material.sy==r.material.sy&&last.material.ox==r.material.ox&&last.material.oy==r.material.oy;}
-   if(merge)ranges.back().count+=(GLsizei)v.count;else ranges.push_back({r.texture,(GLint)packed.size(),(GLsizei)v.count,r.material,r.high,r.atlas});
+  for(auto&b:ordered){auto&r=b.resolved;auto&v=b.input;if(v.texture!=previousSource){++sprite_atlas::inputDraws;previousSource=v.texture;}bool merge=false;if(!ranges.empty()){auto&last=ranges.back();merge=last.opacity==v.opacity&&last.texture==r.texture&&last.atlas==r.atlas&&last.high==r.high&&last.material.texture==r.material.texture&&last.material.sx==r.material.sx&&last.material.sy==r.material.sy&&last.material.ox==r.material.ox&&last.material.oy==r.material.oy;}
+   if(merge)ranges.back().count+=(GLsizei)v.count;else ranges.push_back({r.texture,(GLint)packed.size(),(GLsizei)v.count,r.material,r.high,r.atlas,v.opacity});
    packed.insert(packed.end(),v.vertices,v.vertices+v.count);atlasAttributes.append(r,v.count);
    if(enhancedSpritePath){owners.insert(owners.end(),v.count,float(v.owner));if(v.bounds)lightBounds.bounds.insert(lightBounds.bounds.end(),v.count,*v.bounds);else for(size_t i=0;i<v.count;i+=6)lightBounds.append(v.vertices+i,std::min(size_t(6),v.count-i));}}
   sprite_atlas::outputDraws+=ranges.size();materialRevision=sprite_material::bindingRevision;
@@ -51,8 +51,24 @@ struct SpriteStream {
   }
 bool apiSample=spriteApi.sample(reflectedPass);SpriteDetailScope detail(spriteDetail.sample(reflectedPass),reflectedPass,0);attributes(buffers[cursor]);if(enhancedSpritePath){glBindBuffer(GL_ARRAY_BUFFER,ownerBuffers[cursor]);glEnableVertexAttribArray(4);glVertexAttribPointer(4,1,GL_FLOAT,GL_FALSE,sizeof(float),nullptr);}auto cutoff=glGetUniformLocation(program,"alphaCutoff"),soft=glGetUniformLocation(program,"softOnly"),cutout=glGetUniformLocation(program,"spriteCutout");
   lightBounds.bind(cursor);atlasAttributes.bind(cursor);GLint atlasLocation=sprite_atlas::enabled?glGetUniformLocation(program,"spriteAtlas"):-1;int previousAtlas=-1;sprite_material::StreamBinding materialState;int previousCutout=-1;float previousCutoff=-1;bool hasHD=false;
-  for(auto&r:ranges){detail.next(1);if(sprite_atlas::enabled&&previousAtlas!=int(r.atlas)){glUniform1i(atlasLocation,r.atlas);previousAtlas=r.atlas;}bool high=r.high;hasHD|=high;int desiredCutout=high&&spriteCutoutOnePass;float desiredCutoff=high&&!spriteCutoutOnePass?.995f:.5f;if(previousCutout!=desiredCutout){spriteApi.measure(apiSample,reflectedPass,"MythVR/glUniform-cutout",r.texture,1,[&]{glUniform1i(cutout,desiredCutout);});previousCutout=desiredCutout;}if(previousCutoff!=desiredCutoff){spriteApi.measure(apiSample,reflectedPass,"MythVR/glUniform-cutoff",r.texture,1,[&]{glUniform1f(cutoff,desiredCutoff);});previousCutoff=desiredCutoff;}detail.next(2);spriteApi.measure(apiSample,reflectedPass,"MythVR/normal-material",r.texture,r.count,[&]{materialState.bindResolved(program,r.material);});detail.next(3);spriteApi.measure(apiSample,reflectedPass,"MythVR/glBindTexture",r.texture,r.count,[&]{glBindTexture(GL_TEXTURE_2D,r.texture);});detail.next(4);if(diagnosticEnabled){streamDrawCalls++;streamVertices+=r.count;}spriteApi.measure(apiSample,reflectedPass,"MythVR/glDrawArrays",r.texture,r.count,[&]{glDrawArrays(GL_TRIANGLES,r.first,r.count);});}
-  detail.next(5);if(hasHD&&!spriteCutoutOnePass){float reflected=0;glGetUniformfv(program,glGetUniformLocation(program,"reflectionClip"),&reflected);glEnable(GL_BLEND);glBlendFunc(reflected>.5f?GL_ONE:GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);glDepthMask(GL_FALSE);glUniform1i(soft,1);glUniform1f(cutoff,.003f);for(auto&r:ranges)if(r.high){if(sprite_atlas::enabled&&previousAtlas!=int(r.atlas)){glUniform1i(atlasLocation,r.atlas);previousAtlas=r.atlas;}detail.next(2);spriteApi.measure(apiSample,reflectedPass,"MythVR/normal-material",r.texture,r.count,[&]{materialState.bindResolved(program,r.material);});detail.next(3);spriteApi.measure(apiSample,reflectedPass,"MythVR/glBindTexture",r.texture,r.count,[&]{glBindTexture(GL_TEXTURE_2D,r.texture);});detail.next(6);if(diagnosticEnabled){streamDrawCalls++;streamVertices+=r.count;}spriteApi.measure(apiSample,reflectedPass,"MythVR/glDrawArrays",r.texture,r.count,[&]{glDrawArrays(GL_TRIANGLES,r.first,r.count);});}glUniform1i(soft,0);glDepthMask(GL_TRUE);glDisable(GL_BLEND);}
+  auto opacity=[&](const Range&r,bool softPass){
+   if(r.opacity<1.f){
+    glEnable(GL_BLEND);
+    glBlendColor(0,0,0,r.opacity);
+    glBlendFunc(GL_CONSTANT_ALPHA,GL_ONE_MINUS_CONSTANT_ALPHA);
+    glDepthMask(GL_FALSE);
+   }else if(softPass){
+    glEnable(GL_BLEND);
+    glBlendFunc(reflectedPass?GL_ONE:GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+    glDepthMask(GL_FALSE);
+   }else{
+    glDisable(GL_BLEND);
+    glDepthMask(GL_TRUE);
+   }
+  };
+  for(auto&r:ranges){opacity(r,false);detail.next(1);if(sprite_atlas::enabled&&previousAtlas!=int(r.atlas)){glUniform1i(atlasLocation,r.atlas);previousAtlas=r.atlas;}bool high=r.high;hasHD|=high;int desiredCutout=high&&spriteCutoutOnePass;float desiredCutoff=high&&!spriteCutoutOnePass?.995f:.5f;if(previousCutout!=desiredCutout){spriteApi.measure(apiSample,reflectedPass,"MythVR/glUniform-cutout",r.texture,1,[&]{glUniform1i(cutout,desiredCutout);});previousCutout=desiredCutout;}if(previousCutoff!=desiredCutoff){spriteApi.measure(apiSample,reflectedPass,"MythVR/glUniform-cutoff",r.texture,1,[&]{glUniform1f(cutoff,desiredCutoff);});previousCutoff=desiredCutoff;}detail.next(2);spriteApi.measure(apiSample,reflectedPass,"MythVR/normal-material",r.texture,r.count,[&]{materialState.bindResolved(program,r.material);});detail.next(3);spriteApi.measure(apiSample,reflectedPass,"MythVR/glBindTexture",r.texture,r.count,[&]{glBindTexture(GL_TEXTURE_2D,r.texture);});detail.next(4);if(diagnosticEnabled){streamDrawCalls++;streamVertices+=r.count;}spriteApi.measure(apiSample,reflectedPass,"MythVR/glDrawArrays",r.texture,r.count,[&]{glDrawArrays(GL_TRIANGLES,r.first,r.count);});}
+  detail.next(5);if(hasHD&&!spriteCutoutOnePass){float reflected=0;glGetUniformfv(program,glGetUniformLocation(program,"reflectionClip"),&reflected);glEnable(GL_BLEND);glBlendFunc(reflected>.5f?GL_ONE:GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);glDepthMask(GL_FALSE);glUniform1i(soft,1);glUniform1f(cutoff,.003f);for(auto&r:ranges)if(r.high){opacity(r,true);if(sprite_atlas::enabled&&previousAtlas!=int(r.atlas)){glUniform1i(atlasLocation,r.atlas);previousAtlas=r.atlas;}detail.next(2);spriteApi.measure(apiSample,reflectedPass,"MythVR/normal-material",r.texture,r.count,[&]{materialState.bindResolved(program,r.material);});detail.next(3);spriteApi.measure(apiSample,reflectedPass,"MythVR/glBindTexture",r.texture,r.count,[&]{glBindTexture(GL_TEXTURE_2D,r.texture);});detail.next(6);if(diagnosticEnabled){streamDrawCalls++;streamVertices+=r.count;}spriteApi.measure(apiSample,reflectedPass,"MythVR/glDrawArrays",r.texture,r.count,[&]{glDrawArrays(GL_TRIANGLES,r.first,r.count);});}glUniform1i(soft,0);glDepthMask(GL_TRUE);glDisable(GL_BLEND);}
+  glDepthMask(GL_TRUE);glDisable(GL_BLEND);
   detail.next(7);sprite_atlas::AttributeStream::end();glUniform1i(cutout,0);SpriteLightBoundsStream::end();sprite_material::unbind(program);glUniform1f(cutoff,.5f);glDisableVertexAttribArray(4);glVertexAttrib1f(4,0);
  }
 };

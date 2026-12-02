@@ -35,7 +35,7 @@ static void updateSurfaceEffects(){
  if(modelPosesValid)for(auto it=modelPoses.rbegin();it!=modelPoses.rend();++it){const auto&p=*it;if(p.owner==65535)continue;auto mi=groundEffects.masks.find(p.geometry);if(mi==groundEffects.masks.end()||mi->second.kind!=2)continue;auto&m=mi->second;
   stamps.push_back({(uint64_t(1)<<63)|p.owner,p.geometry,p.pos[0]+m.ox,p.pos[1]+m.oy,65535});modelCount++;
  }
- for(auto it=objects.rbegin();it!=objects.rend();++it){const auto&o=*it;if(o.rawFlags&0x200000)continue;
+ for(auto it=objects.rbegin();it!=objects.rend();++it){const auto&o=*it;if(!objectVisible(o)||(o.rawFlags&0x200000))continue;
   auto fi=groundFrames.find((uint64_t(o.col)<<32)|(o.seq<<16)|o.frame);if(fi==groundFrames.end())continue;unsigned maskID=fi->second;if(groundEffects.masks.at(maskID).kind!=0)continue;unsigned detailed=detailShadow(o);if(detailed)maskID=detailed;auto&m=groundEffects.masks.at(maskID);
   if(m.kind!=0)continue; // Lights arrive with their original runtime masks in the v6 light stream.
   float wx=mythWorldX(o.x,originX,scale),wz=(o.y-originY)*scale;

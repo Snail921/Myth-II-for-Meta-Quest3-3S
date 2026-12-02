@@ -85,7 +85,7 @@ static void drawPreparedSprites(const XrVector3f&center,bool reflected,const Mat
  bool sampled=reflected&&spriteProfile.sample();if(sampled)spriteProfile.passes++;
  for(auto index:cache.visible){auto&p=cache.sprites[index];SpriteScope profile(sampled);profile.next(1);
   profile.next(2);if(!p.colored)p.colored=coloredTexture(objects[p.object],p.texture);
-  profile.next(3);cache.inputs.push_back({p.colored,spriteLightingOwner(objects[p.object],p.object),p.vertices.data(),6,&p.lightBounds});
+  profile.next(3);cache.inputs.push_back({p.colored,spriteLightingOwner(objects[p.object],p.object),p.vertices.data(),6,&p.lightBounds,objects[p.object].sightOpacity});
  }
  if(diagnosticEnabled){spriteBatchCPU[reflected]+=seconds()-batchStart;spriteBatchPasses[reflected]++;}double began=sampled?seconds():0;phase.next(10);cache.stream.uploadReferences(cache.inputs);phase.next(11);cache.stream.draw(reflected);cache.uploaded=true;
  if(sampled)spriteProfile.ms[3]+=(seconds()-began)*1000;

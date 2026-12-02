@@ -1,12 +1,14 @@
 # Myth II for Meta Quest 3 / 3S
 
+対戦中は味方の索敵範囲に応じて敵がフェードイン・アウトし、手首のミニマップでは中立の野生動物を非表示にします。
+
 [English](README.md) | **日本語**
 
 Myth II: SoulblighterをQuest 3 / 3Sで遊ぶための非公式VRフロントエンドです。没入空間の戦場に降り立ち、コントローラーで部隊を選択・操作できます。セットアップにはPCが必要ですが、プレイ時にはMeta Quest3/3Sの完全スタンドアローンです。
 
 **APK・初回ランタイム・Plugin Managerは下のリンクからダウンロードして下さい。** セットアップには原作のISOと1.8.5アップデーターが必要です。
 
-[ダウンロード](https://github.com/Snail921/Myth-II-for-Meta-Quest3-3S/releases/tag/v0.5.0-beta) · [導入手順](docs/INSTALL.ja.md) · [操作方法](docs/CONTROLS.ja.md)
+[ダウンロード](https://github.com/Snail921/Myth-II-for-Meta-Quest3-3S/releases/tag/v0.5.1-beta) · [導入手順](docs/INSTALL.ja.md) · [操作方法](docs/CONTROLS.ja.md)
 
 <p>
   <a href="https://raw.githubusercontent.com/Snail921/Myth-II-for-Meta-Quest3-3S/main/docs/images/screenshot-01.png"><img src="docs/images/screenshot-01.png" height="120" alt=""></a>
@@ -54,7 +56,7 @@ Myth II 1.8.5パッチ、高精細マップテクスチャ・ハイレゾスプ�
 
 ## 更新履歴
 
-**0.5.0-beta** — マルチプレイチャット・両手キーボード・ミニマップへの書き込み、操作の入れ替え、描画最適化、色補正とBloom（初期OFF）。
+**0.5.1-beta** — マルチプレイチャット・両手キーボード・ミニマップへの書き込み、操作の入れ替え、描画最適化、色補正とBloom（初期OFF）。
 
 **0.3.2-beta** — ハッシュ形式のノーマルパック。復元不要で転送でき、ファイル容量とVR読み込み時間を削減。
 

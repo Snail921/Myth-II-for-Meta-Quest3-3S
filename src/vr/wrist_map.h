@@ -96,7 +96,7 @@ static void drawWristMap(const XrPosef&eye){
  std::vector<Vertex> markers[4];
  const float dot=.0004f*cameraSpeeds.mapSize;
  for(const auto&o:objects){
-  if(!o.unitID||!objectVisible(o)||o.health<=0||o.x<0||o.y<0||o.x>levelWidth||o.y>levelHeight)continue;
+  if(!o.unitID||(o.sight&4)||(o.rawFlags&0x20000200u)||(!(o.sight&2)&&!o.friendly&&!o.fadingMapMark)||o.health<=0||o.x<0||o.y<0||o.x>levelWidth||o.y>levelHeight)continue;
   unsigned group=o.selected?0:o.controllable?1:(o.friendly||o.team<0)?3:2;
   quad(markers[group],o.x/levelWidth,o.y/levelHeight,dot/width,dot/height);
  }
