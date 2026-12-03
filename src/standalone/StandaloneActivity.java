@@ -206,6 +206,16 @@ public final class StandaloneActivity extends Activity implements SeekBar.OnSeek
         // One-time adoption of the requested defaults; later user changes remain saved.
         if(!graphics.getBoolean("group_defaults_v2",false))graphics.edit().putBoolean("tap_groups",true).putBoolean("button_groups",true).putBoolean("group_defaults_v2",true).commit();
         button(layout,ui("Start Myth II / Myth II を起動"),()->startEngine());
+        Switch unitSight=new Switch(this);
+        unitSight.setText(ui("ユニットの索敵遮蔽（対戦では常にON） / Unit fog of war (always on in competitive play)"));
+        unitSight.setTextSize(20);
+        unitSight.setChecked(graphics.getBoolean("scenario_unit_sight",true));
+        layout.addView(unitSight);
+        saveLighting("scenario-unit-sight.enabled",unitSight.isChecked()?1:0);
+        unitSight.setOnCheckedChangeListener((button,enabled)->{
+            if(saveLighting("scenario-unit-sight.enabled",enabled?1:0))
+                graphics.edit().putBoolean("scenario_unit_sight",enabled).apply();
+        });
         LinearLayout displayGroup=section(layout,"display","解像度・フレームレート","Resolution & frame rate",true);
         DisplaySettings.add(this,displayGroup);
         Switch fpsDisplay=new Switch(this);fpsDisplay.setText(ui("FPSを表示 / Show FPS"));fpsDisplay.setTextSize(20);fpsDisplay.setChecked(graphics.getBoolean("fps_display",false));

@@ -177,7 +177,7 @@ static bool selectGroup(const std::vector<unsigned>&ids,bool additive){
 }
 static Vec3 unitCenter(const Object&o){return {mythWorldX(o.x,originX,scale),(o.z-originZ)*scale+.65f,(o.y-originY)*scale};}
 static bool visibleUnit(const Object&o,ScreenPoint&screen){
- if(!objectVisible(o)||!o.unitID||quads.find(key(o.col,o.seq,o.frame,0))==quads.end())return false;
+ if((o.sight&16)||!objectVisible(o)||!o.unitID||quads.find(key(o.col,o.seq,o.frame,0))==quads.end())return false;
  auto p=unitCenter(o);if(!selectionView.project(p,screen)||!selectionView.contains(screen))return false;
  auto d=sub(p,selectionView.origin);float distance=sqrtf(dot(d,d));Vec3 hit{};float groundDistance=0;
  return !terrain.ray(selectionView.origin,normalized(d),hit,groundDistance)||groundDistance>=distance-.35f;
@@ -442,7 +442,7 @@ static void updateInput(XrSession session,XrSpace space,XrTime time,XrView*views
  hoverID=0;hoverItem=0;groundValid=false;
  XrPosef localAim=aim;
  if(pointerValid){aim=worldPose(aim);pointerStart={aim.position.x,aim.position.y,aim.position.z};Vec3 direction=normalized(rotated(aim.orientation,{0,0,-1}));float distance=300;groundValid=terrain.ray(pointerStart,direction,groundHit,distance);pointerEnd=groundValid?groundHit:add(pointerStart,times(direction,20));float best=groundValid?distance:300;auto pointerHead=worldPose(head);
-  for(auto&o:objects){if(!objectVisible(o)||(!o.unitID&&!pickupCandidate(o)))continue;auto sprite=quads.find(key(o.col,o.seq,o.frame,0));if(sprite==quads.end())continue;
+  for(auto&o:objects){if((o.sight&16)||!objectVisible(o)||(!o.unitID&&!pickupCandidate(o)))continue;auto sprite=quads.find(key(o.col,o.seq,o.frame,0));if(sprite==quads.end())continue;
    Vec3 foot{mythWorldX(o.x,originX,scale),(o.z-originZ)*scale,(o.y-originY)*scale};
    Vec3 normal=normalized({pointerHead.position.x-foot.x,0,pointerHead.position.z-foot.z});
    auto bounds=fixedUnitFrame(o,sprite->second);

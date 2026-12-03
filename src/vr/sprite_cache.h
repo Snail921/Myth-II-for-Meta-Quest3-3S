@@ -1,14 +1,15 @@
 #pragma once
 #include "reflection_selection.h"
 #include "reflection_sprite_lod.h"
-struct PreparedSprite {size_t object;unsigned texture;GLuint colored=0;std::array<Vertex,6> vertices;rendercull::Bounds bounds;std::array<float,4> lightBounds{};float clipTop=0,clipHeight=0;int plane=-1;};
+struct PreparedSprite {size_t object;unsigned texture;GLuint colored=0;std::array<Vertex,6> vertices;rendercull::Bounds bounds;std::array<float,4> lightBounds{};float opacity=1,clipTop=0,clipHeight=0;int plane=-1;};
 struct SpriteViewCache {
  bool ready=false,uploaded=false;std::vector<PreparedSprite> sprites;
  std::vector<Vertex> selectionFrames,friendlyHover,enemyHover,itemHover,healthBars,manaBars;
+ std::array<std::vector<Vertex>,4> submergedControls;
  std::vector<SpriteStream::Input> inputs;
  SpriteStream stream;
  std::vector<size_t> visible,previousVisible;
- void reset(){ready=uploaded=false;visible.clear();previousVisible.clear();sprites.clear();selectionFrames.clear();friendlyHover.clear();enemyHover.clear();itemHover.clear();healthBars.clear();manaBars.clear();inputs.clear();}
+ void reset(){for(auto&mesh:submergedControls)mesh.clear();ready=uploaded=false;visible.clear();previousVisible.clear();sprites.clear();selectionFrames.clear();friendlyHover.clear();enemyHover.clear();itemHover.clear();healthBars.clear();manaBars.clear();inputs.clear();}
 
 };
 // All reflection planes/eyes share ordinary geometry. Axial projectiles have
@@ -54,6 +55,12 @@ static bool chooseSpritePreparation(size_t oi,const XrVector3f&center){
  auto it=quads.find(key(o.col,o.seq,o.frame,0));if(it==quads.end())return false;
  g.fallback=it->second;g.q=it->second;if(o.unitID)fixedUnitFrame(o,g.q);
  g.px=mythWorldX(o.x,originX,scale);g.py=(o.z-originZ)*scale;g.pz=(o.y-originY)*scale;
+ // Measure the lift in original artwork pixels, before HD frame substitution.
+ const Object&body=o.inheritedLightingOwner?objects[o.inheritedLightingOwner-1]:o;
+ if(body.unitID){
+  auto base=quads.find(key(body.col,body.seq,body.frame,0));
+  if(base!=quads.end())g.py+=5.f*base->second.scale*(10.f/512.f)*scale*body.scale;
+ }
  g.dx=center.x-g.px;g.dz=center.z-g.pz;g.len=sqrtf(g.dx*g.dx+g.dz*g.dz);if(g.len<.001f)return false;g.rx=g.dz/g.len;g.rz=-g.dx/g.len;
  unsigned flips=(o.rawFlags>>17)&3,dir=myth_object_sprite_direction(g.dx,g.dz,o.yaw,g.q.views,flips);
  if(!(g.q.seqflags&4)){auto jt=quads.find(key(o.col,o.seq,o.frame,dir));if(jt!=quads.end())g.q=jt->second;}
@@ -81,6 +88,45 @@ static void buildSpritePreparation(size_t oi){
  g.a=vertex(g.left,g.top,g.u0,g.v0);g.b=vertex(g.right,g.top,g.u1,g.v0);g.c=vertex(g.left,g.bottom,g.u0,g.v1);g.d=vertex(g.right,g.bottom,g.u1,g.v1);
 }
 static void beginSpriteFrame(){updateModelAppearances();hd::begin();waterFrameTime=seconds();reflectionCandidates.ready=false;reflectionCandidates.passReady=false;spritePreparations.resize(objects.size());for(auto&g:spritePreparations)g.chosen=g.valid=g.ready=false;for(auto&c:spriteViews)c.reset();trimColors(coloredSprites);}
+// Locate the actual water triangle at the unit, including stepped and sloped water.
+static float unitWaterline(float x,float z){
+ for(size_t i=0;i<reflectionPlanes.size();++i){
+  const bool active=int(i)==activeReflectionPlane;
+  const auto& tiles=active?reflectionBounds:reflectionPlanes[i].bounds;
+  const auto& vertices=active?reflectionWater:reflectionPlanes[i].water;
+  for(const auto&tile:tiles){
+   if(x<tile.lo[0]||x>tile.hi[0]||z<tile.lo[2]||z>tile.hi[2])continue;
+   for(size_t j=tile.first;j<tile.first+tile.count;j+=3){
+    const auto&a=vertices[j];const auto&b=vertices[j+1];const auto&c=vertices[j+2];
+    float bx=b.x-a.x,bz=b.z-a.z,cx=c.x-a.x,cz=c.z-a.z,det=bx*cz-bz*cx;
+    if(fabsf(det)<1e-12f)continue;
+    float u=((x-a.x)*cz-(z-a.z)*cx)/det,v=(bx*(z-a.z)-bz*(x-a.x))/det;
+    if(u>=0 && v>=0 && u+v<=1)return a.y+u*(b.y-a.y)+v*(c.y-a.y);
+   }
+  }
+ }
+ return -INFINITY;
+}
+static Vertex waterCut(Vertex top,const Vertex&bottom,float y){
+ float t=std::clamp((top.y-y)/(top.y-bottom.y),0.f,1.f);
+ top.v+=(bottom.v-top.v)*t;top.y=y;return top;
+}
+// Control meshes use the same upright six-vertex quads as the unit sprite.
+static void splitWaterControls(std::vector<Vertex>&mesh,size_t start,float line,std::vector<Vertex>*wet){
+ size_t end=mesh.size(),out=start;
+ for(size_t i=start;i<end;i+=6){
+  Vertex a=mesh[i],b=mesh[i+1],c=mesh[i+2],d=mesh[i+4];
+  if(c.y<line){
+   Vertex l=a,r=b;
+   if(a.y>line){l=waterCut(a,c,line);r=waterCut(b,d,line);}
+   if(wet)wet->insert(wet->end(),{l,r,c,r,d,c});
+   if(a.y<=line)continue;
+   c=l;d=r;
+  }
+  for(auto vertex:{a,b,c,b,d,c})mesh[out++]=vertex;
+ }
+ mesh.resize(out);
+}
 static void prepareSprites(const XrVector3f&center,bool reflected){
  auto&cache=spriteView(reflected);if(cache.ready){spriteReuse[reflected]++;if(reflected)++reflectionGeometryReuses;return;}cache.ready=true;double began=seconds();spriteBuilds[reflected]++;
  std::vector<reflection_selection::UnionFrustum> coarseViews;
@@ -110,6 +156,11 @@ if(reflected&&!reflectionFull&&(o.objectType==3||o.objectType==4))continue;
   auto vertex=[&](float x,float y,float u,float v){auto p=add(pos,add(times(ar,x),times(au,y)));return Vertex{p.x,p.y,p.z,u,v};};
   a=vertex(left,top,u0,v0);b=vertex(right,top,u1,v0);c=vertex(left,bottom,u0,v1);d=vertex(right,bottom,u1,v1);
  }
+ const Object&body=o.inheritedLightingOwner?objects[o.inheritedLightingOwner-1]:o;
+ const float line=body.unitID?unitWaterline(px,pz):-INFINITY;
+ const bool reveal=body.friendly&&!reflected;
+ auto&hover=o.friendly?friendlyHover:enemyHover;
+ size_t selectionStart=selectionFrames.size(),hoverStart=hover.size(),healthStart=cache.healthBars.size(),manaStart=cache.manaBars.size();
  if(!reflected&&((!o.unitID&&pointerValid&&!selectionGesture.box&&o.objectKey==hoverItem&&pickupGreen())||(o.unitID&&((pointerValid&&!selectionGesture.box&&o.unitID==hoverID)||std::find(selectionPreview.begin(),selectionPreview.end(),o.unitID)!=selectionPreview.end())))){
  auto bounds=fixedUnitFrame(o,g.fallback);
  auto point=[&](float x,float y){return Vertex{px+rx*x+dx/len*.018f,py+y,pz+rz*x+dz/len*.018f,0,0};};
@@ -139,11 +190,28 @@ if(reflected&&!reflectionFull&&(o.objectType==3||o.objectType==4))continue;
  auto point=[&](float x,float y){return Vertex{px+rx*x+dx/len*.018f,py+y,pz+rz*x+dz/len*.018f,0,0};};
  auto a=point(l,t),b=point(r,t),c=point(l,bot),d=point(r,bot);cache.manaBars.insert(cache.manaBars.end(),{a,b,c,b,d,c});
  }
+ if(o.unitID && std::isfinite(line) && !reflected){
+  splitWaterControls(selectionFrames,selectionStart,line,reveal?&cache.submergedControls[0]:nullptr);
+  splitWaterControls(hover,hoverStart,line,reveal?&cache.submergedControls[1]:nullptr);
+  splitWaterControls(cache.healthBars,healthStart,line,reveal?&cache.submergedControls[2]:nullptr);
+  splitWaterControls(cache.manaBars,manaStart,line,reveal?&cache.submergedControls[3]:nullptr);
+ }
  // Object FX are also present in the live particle stream. That pass sorts
  // transparent sprites and retains their original alpha instead of clipping at .5.
  if(blendedSprite(q)||(o.transfer==1&&o.transferPhase>0)||(o.transfer==2&&o.transferPhase<65535))continue;
  PreparedSprite prepared;prepared.object=oi;prepared.colored=highTexture;prepared.texture=q.texture;prepared.clipTop=clipTop;prepared.clipHeight=clipHeight;
  auto finish=[&](int plane){prepared.plane=plane;prepared.vertices={a,b,c,b,d,c};prepared.bounds={};for(auto&v:prepared.vertices)prepared.bounds.add(v.x,v.y,v.z);if(enhancedSpritePath)prepared.lightBounds=SpriteLightBoundsStream::calculate(prepared.vertices.data(),6);cache.sprites.push_back(prepared);};
+ if(c.y<line){
+  Vertex l=a,r=b;
+  if(a.y>line){l=waterCut(a,c,line);r=waterCut(b,d,line);}
+  if(reveal){
+   Vertex topLeft=a,topRight=b;
+   a=l;b=r;prepared.opacity=friendlyUnderwaterOpacity;finish(-1);
+   a=topLeft;b=topRight;prepared.opacity=1;
+  }
+  if(a.y<=line)continue;
+  c=l;d=r;
+ }
  if(reflected){
   if(!reflectionFull&&!o.unitID&&clipHeight<.65f)continue;
   bool axial=!o.unitID&&(q.flags&0x40000000u)&&q.views==1;
@@ -220,7 +288,7 @@ static void prepareReflectionStream(){
   }
  }
  reflectionSelectCPU+=seconds()-began;cache.inputs.clear();
- for(size_t i=0;i<cache.sprites.size();i++)if(state.included[i]){auto&p=cache.sprites[i];if(!p.colored)p.colored=coloredTexture(objects[p.object],p.texture);state.toInput[i]=cache.inputs.size();cache.inputs.push_back({p.colored,spriteLightingOwner(objects[p.object],p.object),p.vertices.data(),6,&p.lightBounds,objects[p.object].sightOpacity});}
+ for(size_t i=0;i<cache.sprites.size();i++)if(state.included[i]){auto&p=cache.sprites[i];if(!p.colored)p.colored=coloredTexture(objects[p.object],p.texture);state.toInput[i]=cache.inputs.size();cache.inputs.push_back({p.colored,spriteLightingOwner(objects[p.object],p.object),p.vertices.data(),6,&p.lightBounds,objects[p.object].sightOpacity*objects[p.object].waterOpacity*p.opacity});}
  reflectionUnionUploaded+=cache.inputs.size();began=seconds();cache.stream.uploadReferences(cache.inputs,true);reflectionVertexUploadCPU+=seconds()-began;cache.uploaded=true;
 }
 static bool prepareReflectionSpritePass(const XrVector3f&center){
@@ -241,7 +309,7 @@ static void drawReflectionSprites(const XrVector3f&center){
  for(auto id:state.selected)if(state.toInput[id]==size_t(-1)){
   auto&p=cache.sprites[id];if(!p.colored)p.colored=coloredTexture(objects[p.object],p.texture);
   state.toInput[id]=cache.inputs.size();state.included[id]=1;
-  cache.inputs.push_back({p.colored,spriteLightingOwner(objects[p.object],p.object),p.vertices.data(),6,&p.lightBounds,objects[p.object].sightOpacity});++added;
+  cache.inputs.push_back({p.colored,spriteLightingOwner(objects[p.object],p.object),p.vertices.data(),6,&p.lightBounds,objects[p.object].sightOpacity*objects[p.object].waterOpacity*p.opacity});++added;
  }
  if(added){
   ++reflectionUnionRepairs;reflectionUnionAdded+=added;reflectionUnionUploaded+=added;
@@ -275,7 +343,7 @@ static void drawPreparedSprites(const XrVector3f&center,bool reflected,const Mat
  bool sampled=reflected&&spriteProfile.sample();if(sampled)spriteProfile.passes++;
  for(auto index:cache.visible){auto&p=cache.sprites[index];SpriteScope profile(sampled);profile.next(1);
   profile.next(2);if(!p.colored)p.colored=coloredTexture(objects[p.object],p.texture);
-  profile.next(3);cache.inputs.push_back({p.colored,spriteLightingOwner(objects[p.object],p.object),p.vertices.data(),6,&p.lightBounds,objects[p.object].sightOpacity});
+  profile.next(3);cache.inputs.push_back({p.colored,spriteLightingOwner(objects[p.object],p.object),p.vertices.data(),6,&p.lightBounds,objects[p.object].sightOpacity*objects[p.object].waterOpacity*p.opacity});
  }
  if(diagnosticEnabled){spriteBatchCPU[reflected]+=seconds()-batchStart;spriteBatchPasses[reflected]++;}double began=sampled?seconds():0;phase.next(10);cache.stream.uploadReferences(cache.inputs);phase.next(11);cache.stream.draw(reflected);cache.uploaded=true;
  if(sampled)spriteProfile.ms[3]+=(seconds()-began)*1000;

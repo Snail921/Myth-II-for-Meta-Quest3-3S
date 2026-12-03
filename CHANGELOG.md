@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0-pbr-like.6
+
+Friendly units remain visible at 20% opacity below the waterline. Submerged enemies are concealed on the battlefield and wrist map. Unit sprites are raised by five original sprite pixels. The launcher offers optional scouting visibility in solo and co-op scenarios. Competitive matches enforce scouting visibility. The wrist map also supports special objectives.
+
 ## 0.5.0-pbr-like.5
 
 Enemy units fade at the scouting boundary. The wrist map follows team sight and omits neutral wildlife.
