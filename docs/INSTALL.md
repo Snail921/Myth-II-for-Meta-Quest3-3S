@@ -1,6 +1,6 @@
 # Installation guide
 
-Use the APK, PC tools and PBR material pack from this prerelease together. Extract the material ZIP and select the folder directly containing the 89 .mvrnm files in Plugin Manager to transfer them to Quest. A first installation also needs the shared runtime linked in the release.
+Follow steps 1–4 to play Willow Creek in VR with the original artwork. That completes the base installation. Steps 5 and 6 cover optional HD artwork and PBR-like materials for the same APK.
 
 
 **English** | [日本語](INSTALL.ja.md) · [Home](../README.md)
@@ -11,9 +11,9 @@ Use the APK, PC tools and PBR material pack from this prerelease together. Extra
 - Quest 3 / 3S and a USB data cable
 - A Windows PC
 - Your own Myth II CD ISO and Windows 1.8.5 updater
-- Manager, APK and initial runtime from [Releases](https://github.com/Snail921/Myth-II-for-Meta-Quest3-3S/releases/tag/v0.5.0-pbr-like.3)
+- [Quest APK](https://github.com/Snail921/Myth-II-for-Meta-Quest3-3S/releases/download/v0.5.0-pbr-like.6/MythIIVR-PBR-like.6.apk) · [Plugin Manager ZIP](https://github.com/Snail921/Myth-II-for-Meta-Quest3-3S/releases/download/v0.5.0-pbr-like.6-docs20261204/MythIIVR-Source-PluginManager-docs20261204.zip) · [Initial runtime ZIP](https://github.com/Snail921/Myth-II-for-Meta-Quest3-3S/releases/download/v0.1.0-beta.2026.11.17/MythIIVR-Runtime-2026.11.16.zip)
 
-The Myth II 1.8.5 patch, high-resolution map textures and sprites (Twice Born Edition), and plugins such as The Fallen Levels are available from [Project Magma](https://projectmagma.net/).
+Windows 1.8.5 updater · [Project Magma](https://projectmagma.net/)
 
 Install the following software on your PC to create and transfer VR data:
 
@@ -47,7 +47,7 @@ In the **Setup** tab, choose:
 | Skyboxes (optional) | The `Skyboxes` folder from the extracted skybox ZIP |
 | Logo / CD image (optional) | `Assets/Logo.png` and `Assets/CD_Face.png` from Manager. Choose each file separately |
 
-For HD graphics, use **Add optional HD addons** and select the separately obtained archive files. Extract downloaded ZIPs first. For Project Magma’s Twice Born Edition, select both Magma - HD Megapack 1of2 and Magma - HD Megapack 2of2.
+Leave **Add optional HD addons** empty to use the original artwork.
 
 Click **Extract original and convert all levels** and wait for completion. **Setup result** will point to the output folder. Keep that folder for later use.
 
@@ -86,7 +86,20 @@ Try these controls with the default control settings:
 | Orders / formations menu | A / X |
 | Cycle registered groups | Y for previous, B for next with default settings |
 
-## 5. Add a plugin
+## 5. Add HD artwork (optional)
+
+1. Download Twice Born Edition from [Project Magma](https://projectmagma.net/) and extract the ZIP. In Manager’s **Setup** tab, choose **Add optional HD addons** and select both **Magma - HD Megapack 1of2** and **2of2** from the extracted files.
+2. Repeat the conversion in step 2 with the same ISO and updater and a fresh output folder.
+3. For a first installation, transfer this output in step 3. If the base game is already installed, close the game on Quest. In Manager’s plugin/material tab, select **Game** from the new output as the original game folder and **LevelPacks/soulblighter** as the converted bundle. Leave the plugin field empty for the base maps and deploy the bundle to Quest.
+4. In the Quest launcher, enable **Hi-res sprites and models**, **Landscape detail textures**, or both. Open a converted level.
+
+## 6. Add PBR-like materials (optional)
+
+1. Extract the [PBR material pack](https://github.com/Snail921/Myth-II-for-Meta-Quest3-3S/releases/download/v0.5.0-pbr-like.2/MythIIVR-PBR-Materials.2.zip). Materials match the dimensions and contents of the source artwork. For materials made for an HD replacement, install the matching HD artwork in step 5.
+2. Close the game on Quest. In Manager’s plugin/material tab, select the folder directly containing the **89 .mvrnm files** and click **Transfer normal maps to Quest**.
+3. In the Quest launcher, enable **Use PBR-like Shader** for the desired categories (units, scene objects or meshes) and reload the level. [Material settings](MATERIALS.md)
+
+## 7. Add a plugin
 
 Once the base game works, switch to the **Plugins & materials** tab at the top of Manager:
 

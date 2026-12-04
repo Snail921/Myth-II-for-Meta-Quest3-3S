@@ -1,28 +1,18 @@
 # Myth II for Meta Quest 3 / 3S
 
-Friendly units remain visible at 20% opacity below the waterline. Submerged enemies are concealed on the battlefield and wrist map. Unit sprites are raised by five original sprite pixels. The launcher offers optional scouting visibility in solo and co-op scenarios. Competitive matches enforce scouting visibility. The wrist map also supports special objectives.
-
-Enemy units fade at the scouting boundary. The wrist map follows team sight and omits neutral wildlife.
-
 **English** | [日本語](README.ja.md)
 
-## Install the PBR-like preview
+## Start with the original artwork
 
-**Current performance: approximately 50–60 FPS as a guide due to rendering load and incomplete optimization, particularly with unified shadows. Actual FPS varies by scene and settings.**
-
-| Feature | main (0.5.1-beta) | pbr-like (Preview 6) |
-|---|---|---|
-| Materials | Normal maps | Per-image pseudo-PBR. Smoothness controls gloss; Metallic enables sky reflection, Thickness controls transmitted light |
-| Scope | Standard rendering and enhanced shadow/lighting options | Independent PBR switches for units, scene objects and meshes, all off by default |
-| Pack compatibility | Reads MVRNORM1/2 | Also reads legacy normals. Ordinary exports use MVRMAT05; noShadow exports use MVRMAT06 and require Preview 5 |
+For the first launch, use the APK, Plugin Manager and shared runtime with your own game ISO and 1.8.5 updater. Once Willow Creek runs in VR, you can add HD artwork or PBR-like materials to the same installation. [Step-by-step installation guide](docs/INSTALL.md)
 
 | Download | Use |
 |---|---|
 | [Quest APK](https://github.com/Snail921/Myth-II-for-Meta-Quest3-3S/releases/download/v0.5.0-pbr-like.6/MythIIVR-PBR-like.6.apk) | Install on Quest 3 / 3S |
-| [Plugin Manager, Sprite Material Editor, source and bilingual guides (PC ZIP)](https://github.com/Snail921/Myth-II-for-Meta-Quest3-3S/releases/download/v0.5.0-pbr-like.6/MythIIVR-PBR-Source-PluginManager.6.zip) | Extract and run Plugin Manager.cmd for transfers or Sprite Material Editor.cmd for authoring |
+| [Plugin Manager, Sprite Material Editor, source and bilingual guides (PC ZIP)](https://github.com/Snail921/Myth-II-for-Meta-Quest3-3S/releases/download/v0.5.0-pbr-like.6-docs20261204/MythIIVR-Source-PluginManager-docs20261204.zip) | Extract and run Plugin Manager.cmd for transfers or Sprite Material Editor.cmd for authoring |
+| [Shared initial runtime](https://github.com/Snail921/Myth-II-for-Meta-Quest3-3S/releases/download/v0.1.0-beta.2026.11.17/MythIIVR-Runtime-2026.11.16.zip) | Required for first-time setup alongside your own original ISO and 1.8.5 updater |
 | [PBR normal-map pack (89 collections)](https://github.com/Snail921/Myth-II-for-Meta-Quest3-3S/releases/download/v0.5.0-pbr-like.2/MythIIVR-PBR-Materials.2.zip) | Extract and select the folder directly containing the .mvrnm files in Plugin Manager |
 | [noShadow material pack (10 collections / 97 images)](https://github.com/Snail921/Myth-II-for-Meta-Quest3-3S/releases/download/v0.5.0-pbr-like.4/MythIIVR-noShadow-Materials.1.zip) | Separate optional pack for unified shadows; keep existing normal/PBR packs. [Setup and limits](docs/NOSHADOW.md) |
-| [Shared initial runtime](https://github.com/Snail921/Myth-II-for-Meta-Quest3-3S/releases/download/v0.1.0-beta.2026.11.17/MythIIVR-Runtime-2026.11.16.zip) | Required for first-time setup alongside your own original ISO and 1.8.5 updater |
 
 After transferring the pack, enable the desired categories under Sprite materials and enter VR. [PBR technical notes](docs/TECHNICAL.md#pbr-preview) · [Material authoring and settings](docs/MATERIALS.md) · [Solo production case study](docs/MATERIAL_WORKFLOW.md)
 
@@ -31,7 +21,7 @@ An unofficial VR frontend for playing Myth II: Soulblighter on Quest 3 / 3S. Ste
 
 **Download the APK, initial runtime and Plugin Manager below.** Setup requires your own original game ISO and the 1.8.5 updater.
 
-[Downloads](https://github.com/Snail921/Myth-II-for-Meta-Quest3-3S/releases/tag/v0.5.0-pbr-like.6) · [Installation guide](docs/INSTALL.md) · [Controls](docs/CONTROLS.md)
+[Downloads](https://github.com/Snail921/Myth-II-for-Meta-Quest3-3S/releases/tag/v0.5.0-pbr-like.6-docs20261204) · [Installation guide](docs/INSTALL.md) · [Controls](docs/CONTROLS.md)
 
 <p>
   <a href="https://raw.githubusercontent.com/Snail921/Myth-II-for-Meta-Quest3-3S/main/docs/images/screenshot-01.png"><img src="docs/images/screenshot-01.png" height="120" alt=""></a>

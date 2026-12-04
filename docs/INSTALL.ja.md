@@ -1,6 +1,6 @@
 # 導入手順
 
-このプレリリースのAPK、PCツール、PBR材質パックを一緒に使用してください。材質ZIPを展開し、89個の .mvrnm が直接入っているフォルダをPlugin Managerで選択してQuestへ転送します。初回導入ではリリースにリンクした共通ランタイムも必要です。
+まず手順1〜4で、原作の画像を使ってWillow CreekをVRで起動します。ここまでで原作準拠のセットアップは完了です。手順5のHD素材と手順6の疑似PBR材質は、同じAPKに追加できる任意の機能です。
 
 
 [English](INSTALL.md) | **日本語** · [トップへ](../README.ja.md)
@@ -11,9 +11,9 @@
 - Quest 3 / 3Sと、データ通信できるUSBケーブル
 - Windows PC
 - 自分のMyth II CD ISOとWindows用1.8.5アップデーター
-- [Release](https://github.com/Snail921/Myth-II-for-Meta-Quest3-3S/releases/tag/v0.5.0-pbr-like.3)から入手するManager、APK、初回ランタイム
+- [Quest APK](https://github.com/Snail921/Myth-II-for-Meta-Quest3-3S/releases/download/v0.5.0-pbr-like.6/MythIIVR-PBR-like.6.apk) · [Plugin Manager ZIP](https://github.com/Snail921/Myth-II-for-Meta-Quest3-3S/releases/download/v0.5.0-pbr-like.6-docs20261204/MythIIVR-Source-PluginManager-docs20261204.zip) · [初回ランタイム](https://github.com/Snail921/Myth-II-for-Meta-Quest3-3S/releases/download/v0.1.0-beta.2026.11.17/MythIIVR-Runtime-2026.11.16.zip)
 
-Myth II 1.8.5パッチ、高精細マップテクスチャ・ハイレゾスプライト（Twice Born Edition）、The Fallen Levelsなどのプラグインは、[Project Magma](https://projectmagma.net/)から入手できます。
+Windows用1.8.5アップデーターの入手先 · [Project Magma](https://projectmagma.net/)
 
 VR用データの作成、転送に以下のソフトが必要になります。下記をPCにインストールしてください。
 
@@ -47,7 +47,7 @@ python -m pip install -r requirements-manager.txt
 | スカイボックス（任意） | スカイボックスZIPを展開した中の `Skyboxes` フォルダ |
 | ロゴ画像／CD画像（任意） | Manager付属の `Assets/Logo.png` と `Assets/CD_Face.png`。それぞれ個別に指定 |
 
-高精細画像を使う場合は「任意のHDアドオンを追加」で、別途入手したアーカイブ本体を選びます。Project MagmaのTwice Born Edithionを利用する場合、ダウンロードしたzipファイルを解凍し、その中にあるMagma - HD Megapack 1of2とMagma - HD Megapack 2of2の二つを指定してください。
+原作の画像で遊ぶ場合は「任意のHDアドオンを追加」を空欄にします。
 
 **「原作を展開・全レベルを変換」** を押し、完了を待ちます。完了すると「セットアップ結果」に出力先が入ります。このフォルダは消さずに保管してください。
 
@@ -86,7 +86,20 @@ python -m pip install -r requirements-manager.txt
 | 命令メニュー／隊形メニュー | A／X |
 | 登録済みグループを切り替える | 初期設定ではYで前、Bで次 |
 
-## 5. プラグインを追加する
+## 5. HD素材を追加する（任意）
+
+1. [Project Magma](https://projectmagma.net/) の Twice Born Edition を入手してZIPを展開します。Managerの「セットアップ」で「任意のHDアドオンを追加」を押し、中にある **Magma - HD Megapack 1of2** と **2of2** の両方を選びます。
+2. 手順2と同じISO・アップデーターを使い、新しい出力先へ「原作を展開・全レベルを変換」します。
+3. 初回転送前なら、その出力を手順3で転送します。すでに原作準拠版を遊んでいる場合はゲームを終了し、Managerの「プラグイン・素材」で、新しい出力内の **Game** を「原作フォルダ」、**LevelPacks/soulblighter** を「変換済み bundle」に指定します。標準マップ用にプラグイン欄を空にして **③ Questへ配置** を押します。
+4. Questの起動画面で「高解像度スプライト・モデル」「地形の高精細テクスチャ」のうち使いたい項目を有効にし、変換したレベルを開きます。
+
+## 6. 疑似PBR材質を追加する（任意）
+
+1. [PBR材質パック](https://github.com/Snail921/Myth-II-for-Meta-Quest3-3S/releases/download/v0.5.0-pbr-like.2/MythIIVR-PBR-Materials.2.zip)を展開します。材質は元画像の寸法と内容で照合されます。HD画像用の材質を使う場合は手順5で対応するHD素材を導入してください。
+2. Questのゲームを終了し、Managerの「プラグイン・素材」で **89個の .mvrnm が直接入っているフォルダ** を選び、ノーマルマップの転送ボタンでQuestに送ります。
+3. Questの起動画面でユニット、シーンオブジェクト、メッシュのうち使いたい対象の「疑似PBRシェーダーを使用」を有効にし、レベルを開き直します。[材質設定の詳細](MATERIALS.ja.md)
+
+## 7. プラグインを追加する
 
 原作が遊べる状態になった後、Manager上部のタブでプラグイン・素材モードに切り替えます。
 
