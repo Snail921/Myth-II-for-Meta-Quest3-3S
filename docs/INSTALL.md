@@ -1,5 +1,8 @@
 # Installation guide
 
+Use the APK, PC tools and PBR material pack from this prerelease together. Extract the material ZIP and select the folder directly containing the 89 .mvrnm files in Plugin Manager to transfer them to Quest. A first installation also needs the shared runtime linked in the release.
+
+
 **English** | [日本語](INSTALL.ja.md) · [Home](../README.md)
 
 
@@ -8,7 +11,7 @@
 - Quest 3 / 3S and a USB data cable
 - A Windows PC
 - Your own Myth II CD ISO and Windows 1.8.5 updater
-- Manager, APK and initial runtime from [Releases](https://github.com/Snail921/Myth-II-for-Meta-Quest3-3S/releases/tag/v0.5.1-beta)
+- Manager, APK and initial runtime from [Releases](https://github.com/Snail921/Myth-II-for-Meta-Quest3-3S/releases/tag/v0.5.0-pbr-like.3)
 
 The Myth II 1.8.5 patch, high-resolution map textures and sprites (Twice Born Edition), and plugins such as The Fallen Levels are available from [Project Magma](https://projectmagma.net/).
 
@@ -132,3 +135,6 @@ Update the APK in place; do not repeat runtime Initial setup. The new Manager ex
 Replace the PC output path with your actual location. Restart the app after transfer.
 
     adb push "C:/path/to/new-setup/SharedAssets" /sdcard/Android/data/org.mythvr.standalone/files/
+
+
+For the separate Preview 4 noShadow pack and terrain reconversion steps, see [noShadow setup](NOSHADOW.md). Keep the existing normal/PBR libraries.

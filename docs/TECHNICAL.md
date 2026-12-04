@@ -4,6 +4,8 @@
 
 Implementation baseline: 0.5.0-beta. Notes consolidated on 2026-11-21. These are design and validation records, not performance guarantees for every scene.
 
+[PBR-like rendering and LOD](#pbr-preview)
+
 ## How the VR frontend works
 
 The original Myth II 1.8.5 runs on Quest, while a custom VR renderer draws its game state. This is not simply the original video displayed on a flat screen: terrain, models and sprites are rendered from each eye's viewpoint. The original game remains responsible for simulation, unit behavior, rules, progression and its multiplayer processing.
@@ -143,3 +145,44 @@ Compare one change at a time using the same film/game state, fixed viewpoint, re
 For each addition, record: problem/hypothesis → implementation → comparison conditions → numbers and units → visual validation → limitations/next steps. Distinguish user impressions, synthetic tests and controlled A/B measurements. Later implementation follow-ups and current code take precedence over early proposals in research notes.
 
 Design history: [stereo sharing and the unique-normal correction](../research/reports/stereo-stream-paired-atlas.md), [2K pages and capacity trials](../research/reports/atlas-2k-pages.md), [terrain options and early investigation](../research/reports/terrain-options-and-sprite-reuse.md). Historical values such as the 256 MiB budget describe those earlier experiments.
+
+## Packed sprite materials: implementation note (development, 2026-11-21)
+
+The Editor exports `MVRMAT03` (`.mvrnm`), retaining the source SHA-256 identity and existing dimensions/64 MiB limits. Each RGBA8 texel holds normal XY, Thickness, and shared Metallic/Smoothness. Positive normal Z is reconstructed; no separate Thickness sample is needed. Legacy V1/V2 normal packs retain their alpha-validity semantics. V3 overrides legacy data for the same source. HD crop/flip mappings preserve the format flag.
+
+Dynamic atlases copy all four channels and duplicate edge texels. Packed materials and legacy normals use separate page groups; batch keys include the format. Color pages can still be shared. This may allocate an additional 2048² RGBA8 material page (16 MiB) when both formats are present, within the existing atlas budget.
+
+The renderer uses the same surface-to-light vector as shadow generation and the same equirectangular/yaw mapping as the sky renderer. A CPU average of a wrapped/clamped 3×3 source-pixel neighborhood supplies **linear RGB radiance**, retaining both hue and brightness rather than normalizing the sample. Sampling occurs on sky/direction changes, not per pixel or per eye. The decoded RGB sky is retained for resampling after sun adjustment (up to 24 MiB for 4096×2048); it is cleared when replacing the sky or leaving VR. Missing sky data disables the additions.
+
+A Blinn-style highlight uses shared M&S for color response and exponent. Transmission uses `(1 - Thickness) * (1 - M&S)` and backlighting, attenuated by received-shadow visibility in enhanced-shadow mode. It does not reuse self-shadow attenuation, which would erase backlighting. Reflection samples the existing sky texture with an explicit roughness-dependent mip, blended by `M&S * maximumReflection`. This is a low-cost artistic approximation: mipmaps are not a prefiltered BRDF environment, source color includes baked lighting, and no thickness geometry or HDR sun is reconstructed. Fog attenuates the added effects. All three strengths zero compiles out the PBR path; legacy-only material draws bypass it.
+
+Validation on Quest: 32 shadow/light/PBR/atlas/color-correction shader combinations compiled and passed existing alpha/reflection draw checks. Synthetic pixel tests verify specular gain, no transmission at Thickness=1, transmission at Thickness=0, metal suppression of SSS, reflection blend, received-shadow suppression, and unchanged legacy materials. Runtime tests verify source-hash matching, truncated-pack rejection, V3 priority, atlas group separation and gutter channel preservation, plus sky seam/yaw/reset sampling. Python tests cover export and library conversion/restoration, including material channels. **No gameplay FPS improvement or cost measurement is claimed yet.**
+
+Sources: `src/vr/sprite_pbr.h`, `sprite_material.h`, `sprite_atlas.h`, `color_pipeline.h`; `tools/test_scene_shader_variants_gpu.cpp`, `test_sprite_material_pipeline.h`.
+
+The bypass implementation selects separate production shaders per draw batch, with no PBR helper/call/uniforms in the ordinary variant. Material channels are summarized once on texture upload, preserved in atlas bindings and included in batch keys. Common uniforms are prepared lazily once per shader per eye/reflection pass. Particle order is preserved. Tests in `tools/test_sprite_pbr_routing_gpu.cpp` execute the production SpriteStream/ParticleStream and program-switching code on Quest, including mixed formats, atlas on/off, zero strengths, missing sky and alpha blending/reflections.
+
+Launcher sleep diagnostics: `launcher-lifecycle.log` in the app’s external files directory records create/recreate, start/resume, pause/stop, destroy, saved state, window focus and memory warnings with process ID, wall time, uptime and screen-interactive state. It remains available with detailed VR logging OFF and rotates at 128 KiB into one previous file. Compare it with Android process exit history to distinguish process death from a window-resume problem. This is instrumentation, not a confirmed fix for intermittent disappearance after prolonged sleep.
+
+<a id="pbr-preview"></a>
+
+## PBR-like rendering and LOD
+
+MVRMAT05 carries a PBR flag for each image. Flagged RGBA data stores normal X, normal Y, Thickness and packed M1S7. The shader reconstructs positive normal Z. Color alpha retains the sprite silhouette. The atlas preserves material format and per-image UV bounds.
+
+Both regular and reflected draws use the stereo midpoint for distance LOD. At the defaults, SSS, specular and sky reflection fade together between 20 and 24 m in one draw. Entirely distant sprite batches select a non-PBR program. Mixed batches skip the distant PBR contribution per object. With enhanced shadows enabled, eligible distant meshes use face normals and the sun direction for simplified self-shadowing, reducing the brightness jump during transition. Meshes can be excluded from distance LOD independently. Scene-specific FPS gains have not been measured.
+
+## Reflection preparation and culling (Preview 3, 2026-11-24)
+
+Conservative coarse sprite rejection runs before expensive geometry preparation, using the current image/direction and resident HD bounds. Normal and reflected passes share frame-local preparation where valid; axial geometry retains its pass-specific orientation. A frame-local spatial index selects reflection candidates. Shared geometry/atlas preparation covers the union of water planes and eyes, with separate per-pass index buffers. Conservative camera-plane handling and a missing-candidate rebuild fallback fix the film-playback crash encountered during development.
+
+Reflection sprite LOD caches plane/eye transforms and per-sprite distance, selects cropped-water candidates before projection, shares decisions between eyes/passes and exits projection early when retention is already proven. Empty sprite passes skip sprite-program setup; other reflection content still renders. No new terrain geometry LOD is introduced.
+
+Log counters include coarse tests/rejections and preparation reuse, shared reflection geometry, Reflection sprite LOD (tested, near-kept, rejected, empty passes, CPU time), and Reflection LOD work (projected eyes/corners and early keeps). Counts across planes/eyes are not unique world objects or draw-call counts. CPU wall time can include driver waits; it must not be interpreted as pure CPU execution or substituted for GPU timer results.
+
+Quest validation covers selection against brute force, camera-plane regression, 144 coarse/preparation comparisons, 112 shared-render comparisons, stereo LOD/hysteresis/configuration and 28,672 old/new fast-LOD decisions. The final film runs reported no fatal crash or union-repair event. At viewpoint 1, film ticks 600–1300, one run per configuration (23 samples), 32 px reduced selected reflected sprite instances from about 2,317 to 564 per frame; reflection CPU time changed from 9.99 to 9.46 ms/frame and FPS from 51.19 to 52.63. These are scene-specific observations, not general performance guarantees or visual approval of 32 px. The default remains 2 px. Existing terrain and PBR shader LOD remain separate features.
+
+
+## Preview 4 — unified shadows and noShadow (2026-11-28)
+
+Adds unified terrain/building/sprite shadows, cached static shadows and dynamic map resolutions through 8K; terrain base-color export/loading, interpolated terrain normals and shared mesh shader-state setup; independent shadowed/unshadowed projects, noShadow albedo priority over unedited HD textures, per-image normal inversion and the exit-recovery fix. Publishes a separate noShadow pack (10 collections / 97 images), updated APK and Manager/source ZIP. Existing normal/PBR packs, runtime and skyboxes remain available. Current performance is approximately 50–60 FPS as a guide due to rendering load and incomplete optimization, not a guaranteed rate. [noShadow setup and validation limits](NOSHADOW.md).

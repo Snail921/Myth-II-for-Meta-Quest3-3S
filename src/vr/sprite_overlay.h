@@ -14,6 +14,9 @@ static void resolveSpriteOverlays(std::vector<Object>&items,const unsigned char*
   int child=i16(raw+slot*80+56);
   if(child<0||unsigned(child)>=count||bySlot[child]<0)continue;
   auto&overlay=items[bySlot[child]];
-  if(overlay.objectType==5&&overlay.col==body.col)overlay.inheritedLightingOwner=unsigned(i)+1;
+  if(overlay.objectType==5&&overlay.col==body.col){
+   overlay.inheritedLightingOwner=unsigned(i)+1;
+   overlay.waterOpacity=body.waterOpacity;
+  }
  }
 }

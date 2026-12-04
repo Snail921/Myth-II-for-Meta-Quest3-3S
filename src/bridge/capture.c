@@ -24,6 +24,13 @@ static uint32_t word(uint32_t a){uint32_t v;read_exact(a,&v,4);return v;}
 /* Original neutral sprite palette: collection+c4[object+2c], table+94.
  * Never change guest memory. Invalid optional palette data falls back to assets. */
 static int optional_read(uint32_t a,void *p,size_t n){return a>=0x10000&&n<=4096&&pread(fd,p,n,(off_t)a)==(ssize_t)n;}
+static int scenario_sight_disabled;
+static int scenario_reveal_allowed(void){
+ unsigned char session[4];
+ if(!scenario_sight_disabled || !optional_read(MVR_GAME_STATE+6,session,sizeof(session)))return 0;
+ unsigned mode=u16(session),kind=u16(session+2);
+ return mode==0 || ((mode==1 || mode==2) && kind==13);
+}
 /* Snapshot-local permissions: bit 0 world/FX, bit 1 map marker. */
 static int collect_sight(const unsigned char *objects, unsigned count, unsigned char *sight) {
 #if MYTH_ENGINE_BUILD == 471
@@ -32,7 +39,7 @@ static int collect_sight(const unsigned char *objects, unsigned count, unsigned 
  const uint32_t front_addr=0x67ec58, dims_addr=0x67ec62;
 #endif
  memset(sight,3,count);
- if (!(word(MVR_GAME_STATE+20)&4)) return 1;
+ if (scenario_reveal_allowed() || !(word(MVR_GAME_STATE+20)&4)) return 1;
  uint32_t dims=word(dims_addr), width=dims>>16, height=dims&65535;
  uint32_t front=word(front_addr);
  unsigned char row[4096];
@@ -159,6 +166,64 @@ static void exclude_neutral_map_markers(const unsigned char *actors,unsigned ac,
  }
 #endif
 }
+/* Build 471: 0x49fac2 overrides the map class after normal visibility;
+ * 0x480a1b applies a separate height test to cursor candidates. */
+static void collect_target_rules(const unsigned char *actors,unsigned ac,const unsigned char *objects,
+                                 unsigned oc,unsigned char *sight){
+#if MYTH_ENGINE_BUILD == 471
+ uint32_t session=word(MVR_GAME_STATE+6);
+ unsigned mode=session&65535;
+ unsigned kind=session>>16;
+ int local=(int32_t)word(MVR_TEAM);
+ uint32_t alternate=word(0x6beea4),definitions=word(MVR_MONSTER_DEFINITIONS);
+ uint32_t dimensions=word(0x6beeb2),width=dimensions>>16,height=dimensions&65535;
+ uint32_t cells=word(0x6beebc),mesh=word(MVR_MESH),media=word(0x5314c0);
+ int16_t medium=-1,tolerance=0;
+ int have_medium=optional_read(mesh+0x292,&medium,2) && medium>=0 &&
+                 optional_read(media+(unsigned)medium*256+0x6c,&tolerance,2);
+ unsigned team_count=word(0x5332ce)&65535;
+ for(unsigned i=0;i<ac;i++){
+  const unsigned char *a=actors+i*216;unsigned slot=u16(a+12);
+  if(!u16(a)||slot>=oc)continue;
+  if(kind==12 && (a[9]&0x20) && !(u32(a+4)&0x40000000u))sight[slot]|=8;
+  const int check_target=mode && !(mode==1 && local==-1);
+  if(!check_target && local<0)continue;
+  const unsigned char *o=objects+slot*80;unsigned char alt[80];
+  if(alternate){
+   if(!optional_read(alternate+(slot+0x2080)*80,alt,sizeof(alt))){if(check_target)sight[slot]|=16;continue;}
+   o=alt;
+  }
+  if(!(o[4]&0x80))continue;
+  int team=(int8_t)a[22];int allied=team==local;
+  if(!allied && local>=0 && team>=0 && (unsigned)local<team_count && (unsigned)team<team_count)
+   allied=word(0x535878+4*(local*16+team))!=0;
+  if(allied){
+   unsigned def=u16(a+2);uint32_t flags;int16_t type;
+   if(optional_read(definitions+def*1024,&flags,4) &&
+      optional_read(definitions+def*1024+0x1b6,&type,2) &&
+      (!((a[9]&0x10)||type==5)||!(flags&0x02000000)))continue;
+  }
+  int x=(int32_t)u32(o+8)>>9,y=(int32_t)u32(o+12)>>9;
+  int16_t level;int top=(int16_t)u16(o+0x24),bottom=(int16_t)u16(o+0x22);
+  if(!have_medium || !width || !height || width>32767 || height>32767){if(check_target)sight[slot]|=16;continue;}
+  if(x<0)x=0;if(y<0)y=0;if((unsigned)x>=width)x=(int)width-1;if((unsigned)y>=height)y=(int)height-1;
+  uint64_t address=(uint64_t)cells+12*((uint64_t)y*width+x)+8;
+  if(address>UINT32_MAX-2 || !optional_read((uint32_t)address,&level,2)){
+   if(check_target)sight[slot]|=16;
+   continue;
+  }
+  if((int64_t)(int32_t)u32(o+16)+(top>bottom?top:bottom)>=level-tolerance)continue;
+  if(check_target)sight[slot]|=16;
+  // Visual concealment requires a confirmed water cell and an opposing unit.
+  unsigned char cell_flags;
+  if(local>=0 && team>=0 && !allied && !(a[9]&0x10) &&
+     optional_read((uint32_t)address-3,&cell_flags,1) && (cell_flags&0x18))
+   sight[slot]|=32;
+ }
+#else
+ (void)actors;(void)ac;(void)objects;(void)oc;(void)sight;
+#endif
+}
 static unsigned collect_palettes(const unsigned char*actors,unsigned ac,const unsigned char*objects,unsigned oc,unsigned char*out){
  unsigned count=0;for(unsigned i=0;i<ac;i++){const unsigned char*a=actors+i*216;int16_t slot;memcpy(&slot,a+12,2);if(!u16(a)||slot<0||(unsigned)slot>=oc)continue;const unsigned char*o=objects+slot*80;if(u16(o)&&o[44])append_palette(o[42],o[44],out,&count);}return count;
 }
@@ -213,6 +278,8 @@ static unsigned connector_edges(int32_t*out,const unsigned char*objects,unsigned
 }
 int main(int argc,char **argv){
  if(argc!=5&&argc!=7){fprintf(stderr,"usage: capture PID OUTPUT_PREFIX FRAME_COUNT INTERVAL_MS\n");return 2;}
+ FILE *setting=fopen("files/scenario-unit-sight.enabled","rb");
+ if(setting){scenario_sight_disabled=fgetc(setting)=='0' && fgetc(setting)==EOF && !ferror(setting);fclose(setting);}
  int pid=atoi(argv[1]),frames=atoi(argv[3]),interval=atoi(argv[4]);
  if(pid<1||frames<0||frames>100000000||interval<0||interval>10000)return 2;
  char path[512];snprintf(path,sizeof(path),"/proc/%d/mem",pid);fd=open(path,O_RDONLY|O_CLOEXEC);if(fd<0){perror("open");return 2;}
@@ -249,6 +316,7 @@ int main(int argc,char **argv){
    unsigned char sight[8192];
    if(!collect_sight(objects,oc,sight))continue;
    exclude_neutral_map_markers(actors,ac,oc,sight);
+   collect_target_rules(actors,ac,objects,oc,sight);
    read_exact(MVR_SELECTION,selection,256);
    uint32_t meta[5]={word(MVR_PLAYER),word(MVR_TEAM),word(0x553f20)>>16,u16(selection+2),u16(selection)};
    if(meta[4]>126)continue;

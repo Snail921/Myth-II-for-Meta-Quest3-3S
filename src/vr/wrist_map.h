@@ -52,7 +52,7 @@ static bool hitWristMap(Vec3 origin,Vec3 direction,Vec3&hit,float&u,float&v,bool
  return std::isfinite(u)&&std::isfinite(v)&&u>=0&&u<=1&&v>=0&&v<=1;
 }
 static bool warpFromWristMap(float u,float v,const XrPosef&head){
- if(scriptCameraBlocked||!std::isfinite(u)||!std::isfinite(v)||u<0||u>1||v<0||v>1||terrain.width<3||terrain.height<3)return false;
+ if(benchmarkPose.enabled||scriptCameraBlocked||!std::isfinite(u)||!std::isfinite(v)||u<0||u>1||v<0||v>1||terrain.width<3||terrain.height<3)return false;
  float gx=std::clamp(u*levelWidth,.5f,terrain.width-1.5f),gy=std::clamp(v*levelHeight,.5f,terrain.height-1.5f);
  Vec3 surface;if(!terrain.rayDownFromAbove(mythWorldX(gx,originX,scale),(gy-originY)*scale,surface)){return false;}
  Vec3 headOffset=turn({head.position.x,head.position.y,head.position.z},cameraYaw);
@@ -96,7 +96,10 @@ static void drawWristMap(const XrPosef&eye){
  std::vector<Vertex> markers[4];
  const float dot=.0004f*cameraSpeeds.mapSize;
  for(const auto&o:objects){
-  if(!o.unitID||(o.sight&4)||(o.rawFlags&0x20000200u)||(!(o.sight&2)&&!o.friendly&&!o.fadingMapMark)||o.health<=0||o.x<0||o.y<0||o.x>levelWidth||o.y>levelHeight)continue;
+  if(o.sight&32)continue; // Submerged enemy, including a marked objective.
+  bool objective=(o.sight&8)!=0;
+  if(!objective && ((o.sight&4)||(o.rawFlags&0x20000200u)||(!(o.sight&2)&&!o.friendly&&!o.fadingMapMark)||o.health<=0))continue;
+  if(!o.unitID||o.x<0||o.y<0||o.x>levelWidth||o.y>levelHeight)continue;
   unsigned group=o.selected?0:o.controllable?1:(o.friendly||o.team<0)?3:2;
   quad(markers[group],o.x/levelWidth,o.y/levelHeight,dot/width,dot/height);
  }
@@ -143,6 +146,8 @@ static void drawWristMap(const XrPosef&eye){
  };
  if(infoFont&&!originalDialogMode){
   if(shadowDebugEnabled&&(sunAngleAdjustment.active||seconds()<sunAngleAdjustment.noticeUntil))drawMapNotice(sunAngleAdjustment.label(),false,1);
+  if(seconds()<benchmarkPose.noticeUntil)drawMapNotice(benchmarkPose.notice,false,2);
+  if(seconds()<benchmarkPose.noticeUntil)drawMapNotice(benchmarkPose.notice,false,2);
   if(fpsDisplay.enabled)drawMapNotice(fpsDisplay.label(),false);
   if(gameSpeed.value>=0&&seconds()<gameSpeed.until)drawMapNotice(std::string("Game Speed ")+gameSpeed.label(),true);
  }
